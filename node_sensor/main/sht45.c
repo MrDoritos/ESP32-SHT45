@@ -2,6 +2,7 @@
 
 #include "driver/i2c_master.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -61,6 +62,43 @@ static void sht45_bus_close(i2c_master_bus_handle_t bus, i2c_master_dev_handle_t
     }
 }
 
+static esp_err_t sht45_soft_reset(i2c_master_dev_handle_t dev)
+{
+    const uint8_t cmd = SHT45_CMD_SOFT_RESET;
+    esp_err_t err = i2c_master_transmit(dev, &cmd, 1, 50);
+    if (err == ESP_OK) {
+        esp_rom_delay_us(2000); /* datasheet max soft-reset time is 1 ms */
+    }
+    return err;
+}
+
+static esp_err_t sht45_read_once(i2c_master_dev_handle_t dev, uint8_t rx[6])
+{
+    const uint8_t cmd = SHT45_CMD_MEAS_HIGH_REP;
+    esp_err_t err = i2c_master_transmit(dev, &cmd, 1, 50);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "measure cmd failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    /* Exact microsecond wait: pdMS_TO_TICKS(10) at 100 Hz can return in <1 ms. */
+    esp_rom_delay_us(12000);
+
+    err = i2c_master_receive(dev, rx, 6, 50);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "measure read failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    if (sht45_crc8(&rx[0], 2) != rx[2] || sht45_crc8(&rx[3], 2) != rx[5]) {
+        ESP_LOGE(TAG, "CRC-8 mismatch: rx=%02x %02x %02x %02x %02x %02x",
+                 rx[0], rx[1], rx[2], rx[3], rx[4], rx[5]);
+        return ESP_ERR_INVALID_CRC;
+    }
+
+    return ESP_OK;
+}
+
 esp_err_t sht45_read(int16_t *out_temp_c_x100, uint16_t *out_rh_x100)
 {
     if (!out_temp_c_x100 || !out_rh_x100) {
@@ -75,32 +113,26 @@ esp_err_t sht45_read(int16_t *out_temp_c_x100, uint16_t *out_rh_x100)
         return err;
     }
 
-    const uint8_t cmd = SHT45_CMD_MEAS_HIGH_REP;
-    err = i2c_master_transmit(dev, &cmd, 1, 50);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "measure cmd failed: %s", esp_err_to_name(err));
-        sht45_bus_close(bus, dev);
-        return err;
+    uint8_t rx[6] = {0};
+    err = sht45_read_once(dev, rx);
+    if (err != ESP_OK || (rx[0] == 0x00 && rx[1] == 0x00 && rx[3] == 0x00 && rx[4] == 0x00)) {
+        ESP_LOGW(TAG, "retrying SHT45 after soft reset (err=%s rx=%02x %02x %02x %02x %02x %02x)",
+                 esp_err_to_name(err), rx[0], rx[1], rx[2], rx[3], rx[4], rx[5]);
+        (void)sht45_soft_reset(dev);
+        err = sht45_read_once(dev, rx);
     }
 
-    /* High repeatability max conversion time is 8.3 ms. */
-    vTaskDelay(pdMS_TO_TICKS(10));
-
-    uint8_t rx[6] = {0};
-    err = i2c_master_receive(dev, rx, sizeof(rx), 50);
     sht45_bus_close(bus, dev);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "measure read failed: %s", esp_err_to_name(err));
         return err;
-    }
-
-    if (sht45_crc8(&rx[0], 2) != rx[2] || sht45_crc8(&rx[3], 2) != rx[5]) {
-        ESP_LOGE(TAG, "CRC-8 mismatch");
-        return ESP_ERR_INVALID_CRC;
     }
 
     uint16_t raw_t = (uint16_t)(((uint16_t)rx[0] << 8) | rx[1]);
     uint16_t raw_rh = (uint16_t)(((uint16_t)rx[3] << 8) | rx[4]);
+    if (raw_t == 0u && raw_rh == 0u) {
+        ESP_LOGE(TAG, "SHT45 returned valid all-zero payload: rx=%02x %02x %02x %02x %02x %02x",
+                 rx[0], rx[1], rx[2], rx[3], rx[4], rx[5]);
+    }
 
     /* Sensirion SHT4x datasheet formulas (integer x100). */
     int32_t t_x100 = -4500 + (((int32_t)raw_t * 17500 + 32767) / 65535);
@@ -113,6 +145,41 @@ esp_err_t sht45_read(int16_t *out_temp_c_x100, uint16_t *out_rh_x100)
 
     *out_temp_c_x100 = (int16_t)t_x100;
     *out_rh_x100 = (uint16_t)rh_x100;
+    return ESP_OK;
+}
+
+esp_err_t sht45_read_serial(uint32_t *out_serial)
+{
+    if (!out_serial) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    i2c_master_bus_handle_t bus = NULL;
+    i2c_master_dev_handle_t dev = NULL;
+    esp_err_t err = sht45_bus_open(&bus, &dev);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    const uint8_t cmd = SHT45_CMD_READ_SERIAL;
+    uint8_t rx[6] = {0};
+    err = i2c_master_transmit(dev, &cmd, 1, 50);
+    if (err == ESP_OK) {
+        esp_rom_delay_us(2000);
+        err = i2c_master_receive(dev, rx, sizeof(rx), 50);
+    }
+    sht45_bus_close(bus, dev);
+    if (err != ESP_OK) {
+        return err;
+    }
+    if (sht45_crc8(&rx[0], 2) != rx[2] || sht45_crc8(&rx[3], 2) != rx[5]) {
+        ESP_LOGE(TAG, "serial CRC-8 mismatch: rx=%02x %02x %02x %02x %02x %02x",
+                 rx[0], rx[1], rx[2], rx[3], rx[4], rx[5]);
+        return ESP_ERR_INVALID_CRC;
+    }
+
+    *out_serial = ((uint32_t)rx[0] << 24) | ((uint32_t)rx[1] << 16)
+                | ((uint32_t)rx[3] << 8)  | (uint32_t)rx[4];
     return ESP_OK;
 }
 
