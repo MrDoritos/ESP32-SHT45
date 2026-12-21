@@ -1,0 +1,17 @@
+# Secrets (never commit credentials or keys)
+secrets.h
+
+# ESP-IDF build artifacts
+**/build/
+**/managed_components/
+**/dependencies.lock
+**/sdkconfig
+**/sdkconfig.old
+
+# Host unit tests
+tests/test_runner
+*.o
+
+# OS / editor
+.DS_Store
+*.swp

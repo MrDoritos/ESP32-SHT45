@@ -1,0 +1,40 @@
+menu "Drybox Sensor Node Configuration"
+
+    config NODE_ID
+        int "Node ID (1..255)"
+        range 1 255
+        default 1
+
+    config NODE_DEFAULT_SLEEP_S
+        int "Default deep-sleep interval (seconds)"
+        range 10 86400
+        default 600
+
+    config NODE_DEFAULT_TX_PWR_QDBM
+        int "Default TX power (0.25 dBm steps; 34 = 8.5 dBm)"
+        range 8 84
+        default 34
+
+    config NODE_DEFAULT_CHANNEL
+        int "Initial Wi-Fi channel before first ACK"
+        range 1 13
+        default 1
+
+    config NODE_ENABLE_VBAT_ADC
+        bool "Enable battery voltage divider ADC on GPIO0 (1M+1M + 100nF)"
+        default n
+        help
+            When disabled, Node A transmits vbat_mv = 0xFFFF and the receiver UI
+            automatically hides battery voltage and percentage readouts.
+
+    config NODE_VBAT_TRIM_PERMILLE
+        int "Battery ADC DMM trim multiplier (permille, 1000 = 1.000x)"
+        depends on NODE_ENABLE_VBAT_ADC
+        range 900 1100
+        default 1000
+
+    config NODE_ENABLE_WAKE_BUTTON
+        bool "Enable momentary wake/hold button on GPIO4 to GND"
+        default y
+
+endmenu
