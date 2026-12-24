@@ -17,6 +17,7 @@ typedef struct {
     int fail_erase_at;
     int fail_write_at;
     uint32_t write_count;
+    uint32_t read_count;
 } mock_flash_t;
 
 static int mock_read(void *ctx, size_t offset, void *dst, size_t size)
@@ -25,6 +26,7 @@ static int mock_read(void *ctx, size_t offset, void *dst, size_t size)
     if (offset + size > f->size) {
         return -1;
     }
+    f->read_count++;
     memcpy(dst, f->mem + offset, size);
     return 0;
 }
@@ -333,6 +335,71 @@ static void test_garbage_fresh_flash(void)
     printf("[PASS] test_garbage_fresh_flash\n");
 }
 
+static uint16_t crc16_ref(const void *data, size_t len)
+{
+    const uint8_t *bytes = (const uint8_t *)data;
+    uint16_t crc = 0xFFFFu;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= (uint16_t)((uint16_t)bytes[i] << 8);
+        for (int b = 0; b < 8; b++) {
+            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u) : (uint16_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+static void test_sector_pruning_and_crc_table(void)
+{
+    /* Verify lookup-table CRC16 matches bit-by-bit reference across varied lengths/data. */
+    uint8_t buf[64];
+    for (size_t i = 0; i < sizeof(buf); i++) {
+        buf[i] = (uint8_t)(i * 37u + 0x5Au);
+    }
+    for (size_t len = 0; len <= sizeof(buf); len++) {
+        assert(crc16_ccitt(buf, len) == crc16_ref(buf, len));
+    }
+
+    /* Populate 8 full sectors with strictly increasing timestamps and verify pruning skips cold sectors. */
+    mock_flash_t f;
+    init_mock(&f, 8);
+    assert(storage_init() == STORAGE_OK);
+
+    const uint32_t base_ts = 1763000000u;
+    const uint32_t total = 8u * 255u;
+    for (uint32_t i = 0; i < total; i++) {
+        sample_rec_t r = make_rec(base_ts + i * 60u, (int16_t)(2100 + (int)(i % 100)), 950, 3950, (uint16_t)i);
+        assert(storage_append(&r) == STORAGE_OK);
+    }
+
+    /* Query strictly inside sector 3 (slots 765..1019) => should read exactly 1 sector! */
+    uint32_t s3_start = base_ts + 800u * 60u;
+    uint32_t s3_end = base_ts + 850u * 60u;
+    storage_bucket_t buckets[64];
+    size_t count = 0;
+    uint32_t bucket_s = 0;
+
+    f.read_count = 0;
+    assert(storage_query_range(s3_start, s3_end, 64, buckets, &count, &bucket_s) == STORAGE_OK);
+    assert(count > 0);
+    assert(f.read_count == 1u);
+
+    /* Query completely after newest_ts_s => should read 0 sectors! */
+    f.read_count = 0;
+    assert(storage_query_range(base_ts + (total + 100u) * 60u, base_ts + (total + 200u) * 60u, 64, buckets, &count, &bucket_s) == STORAGE_OK);
+    assert(count == 0);
+    assert(f.read_count == 0u);
+
+    /* Re-init from flash and verify Pass 2 rebuilt min/max bounds identically. */
+    assert(storage_init() == STORAGE_OK);
+    f.read_count = 0;
+    assert(storage_query_range(s3_start, s3_end, 64, buckets, &count, &bucket_s) == STORAGE_OK);
+    assert(count > 0);
+    assert(f.read_count == 1u);
+
+    free_mock(&f);
+    printf("[PASS] test_sector_pruning_and_crc_table\n");
+}
+
 int main(void)
 {
     test_crc16_and_protocol();
@@ -340,6 +407,7 @@ int main(void)
     test_wraparound_and_csv();
     test_torn_write_and_erase_recovery();
     test_garbage_fresh_flash();
+    test_sector_pruning_and_crc_table();
     printf("ALL TESTS PASSED\n");
     return 0;
 }

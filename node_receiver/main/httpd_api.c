@@ -82,7 +82,13 @@ static esp_err_t handle_status(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "last_rx_s", st.last_rx_s);
     cJSON_AddNumberToObject(root, "node_id", st.node_id);
     cJSON_AddNumberToObject(root, "seq", st.seq);
+    cJSON_AddNumberToObject(root, "rx_count", st.rx_count);
     cJSON_AddNumberToObject(root, "missed_seq", st.missed_seq);
+    uint64_t expected_pkts = (uint64_t)st.rx_count + (uint64_t)st.missed_seq;
+    double comm_err_pct = (expected_pkts > 0u)
+                              ? ((double)st.missed_seq * 100.0 / (double)expected_pkts)
+                              : 0.0;
+    cJSON_AddNumberToObject(root, "comm_err_pct", comm_err_pct);
 
     if (st.has_sample) {
         cJSON_AddNumberToObject(root, "temp_c", st.temp_c_x100 / 100.0);

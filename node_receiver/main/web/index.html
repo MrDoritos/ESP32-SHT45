@@ -18,13 +18,15 @@ h1{font-size:18px;margin:0;font-weight:600;display:flex;align-items:center;gap:8
 .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
 .dot.ok{background:var(--good);box-shadow:0 0 8px var(--good)}
 .dot.warn{background:var(--warn)}
-.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 button,.btn{
   background:var(--card2);color:var(--text);border:1px solid var(--border);
-  border-radius:6px;padding:6px 11px;font-size:13px;cursor:pointer;text-decoration:none;
+  border-radius:6px;padding:6px 10px;font-size:13px;cursor:pointer;text-decoration:none;
 }
 button:hover,.btn:hover{border-color:var(--accent)}
 button.active{background:var(--accent);color:#0d1117;border-color:var(--accent);font-weight:600}
+button.warn-btn{border-color:#9e6a03;color:var(--warn);background:rgba(210,153,34,.12)}
+button.warn-btn:hover{border-color:var(--warn)}
 button.primary{background:#238636;border-color:#2ea043;color:#fff;font-weight:600}
 button.primary:hover{background:#2ea043}
 .badge{font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--border);color:var(--muted);background:var(--card)}
@@ -40,15 +42,15 @@ button.primary:hover{background:#2ea043}
 .val.sm{font-size:20px}
 .sub{font-size:12px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
 .chart-hdr{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
-.chart-wrap{position:relative;user-select:none}
+.chart-wrap{position:relative;user-select:none;-webkit-user-select:none}
 .panel{margin-bottom:10px}
 .panel:last-child{margin-bottom:0}
-.panel-title{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px}
-canvas{display:block;width:100%;height:150px;background:var(--bg);border:1px solid var(--border);border-radius:6px;cursor:crosshair}
+.panel-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:12px;color:var(--muted);margin-bottom:4px}
+canvas{display:block;width:100%;height:150px;background:var(--bg);border:1px solid var(--border);border-radius:6px;cursor:crosshair;touch-action:pan-y}
 .tip{
   position:absolute;pointer-events:none;background:rgba(22,27,34,.96);border:1px solid var(--border);
   border-radius:6px;padding:7px 9px;font-size:12px;display:none;z-index:10;white-space:nowrap;
-  font-variant-numeric:tabular-nums;box-shadow:0 6px 18px rgba(0,0,0,.45)
+  font-variant-numeric:tabular-nums;box-shadow:0 6px 18px rgba(0,0,0,.45);max-width:calc(100% - 8px)
 }
 .bar{height:10px;background:var(--bg);border:1px solid var(--border);border-radius:99px;overflow:hidden;margin:8px 0}
 .bar>div{height:100%;background:linear-gradient(90deg,var(--good),var(--accent));width:0%;transition:width .3s}
@@ -62,6 +64,11 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
 .hidden{display:none!important}
 .msg{font-size:12px;margin-left:8px;color:var(--muted)}
 .msg.ok{color:var(--good)}.msg.err{color:var(--bad)}
+@media (max-width:600px){
+  .wrap{padding:10px}
+  button,.btn{padding:6px 8px;font-size:12px}
+  .form-row{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -103,7 +110,7 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
     <div class="card">
       <div class="label">Wake Count / Last Reset Reason</div>
       <div id="cntWake" class="val sm">--</div>
-      <div id="cntReset" class="sub">Reset: -- · Awake: -- · Missed: --</div>
+      <div id="cntReset" class="sub">Reset: -- · Awake: -- · Err: --</div>
     </div>
     <div class="card">
       <div class="label">Receiver Uptime</div>
@@ -114,19 +121,28 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
 
   <div class="card" style="margin-bottom:14px">
     <div class="chart-hdr">
-      <div class="label" style="margin:0">History <span id="bucketInfo" style="text-transform:none"></span></div>
+      <div class="label" style="margin:0">
+        History <span id="bucketInfo" style="text-transform:none"></span>
+        <span id="liveBadge" class="badge ok" style="margin-left:6px;text-transform:none">Live</span>
+      </div>
       <div class="controls" id="rangeBtns">
+        <button data-sec="600">10m</button>
+        <button data-sec="1800">30m</button>
+        <button data-sec="3600">1h</button>
+        <button data-sec="7200">2h</button>
+        <button data-sec="10800">3h</button>
         <button data-sec="21600">6h</button>
         <button data-sec="86400" class="active">24h</button>
         <button data-sec="604800">7d</button>
         <button data-sec="2592000">30d</button>
         <button data-sec="31536000">1y</button>
         <button data-sec="0">All</button>
+        <button id="resetRangeBtn" class="warn-btn hidden" type="button">Reset / Live</button>
       </div>
     </div>
     <div class="chart-wrap" id="chartWrap">
       <div class="panel">
-        <div class="panel-title"><span id="tTitle">Temperature (°C)</span><span id="tRange">drag to pan · wheel to zoom</span></div>
+        <div class="panel-title"><span id="tTitle">Temperature (°C)</span><span id="tRange">drag to zoom · Shift+drag to pan · wheel to zoom</span></div>
         <canvas id="cTemp"></canvas>
       </div>
       <div class="panel">
@@ -196,6 +212,10 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
   const OCV = [
     [4200,100],[4060,90],[3980,80],[3870,60],[3790,40],[3700,20],[3500,5],[3200,0]
   ];
+  const MIN_ZOOM_SPAN_S = 60;
+  const MAX_ZOOM_SPAN_S = 365 * 86400 * 6;
+  const PAD_L_CSS = 52, PAD_R_CSS = 12, PAD_T_CSS = 10, PAD_B_CSS = 22;
+
   function vbatPct(mv) {
     if (mv >= OCV[0][0]) return 100;
     if (mv <= OCV[OCV.length - 1][0]) return 0;
@@ -210,7 +230,8 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
     const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     if (d > 0) return `${d}d ${h}h ${m}m`;
     if (h > 0) return `${h}h ${m}m`;
-    return `${m}m ${s % 60}s`;
+    if (m > 0) return `${m}m ${s % 60}s`;
+    return `${s}s`;
   }
   function fmtTime(ts) {
     if (!ts) return '--';
@@ -219,6 +240,7 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
   function fmtShort(ts, span) {
     const d = new Date(ts * 1000);
     if (span > 172800) return `${d.getMonth() + 1}/${d.getDate()}`;
+    if (span <= 7200) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
   function flagsStr(f) {
@@ -232,25 +254,120 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
 
   let useF = false;
   let lastStatus = null;
-  let viewFrom = 0, viewTo = 0, histBucketS = 600, histPoints = [];
+  let lastDataSig = '';
+  let viewFrom = 0, viewTo = 0, histBucketS = 600, histPoints = [], gapFlags = [];
   let activeRangeSec = 86400;
+  let autoFollow = true;
   let hoverIdx = -1;
-  let dragStart = null;
+  let interaction = null; // { mode: 'select'|'pan', pointerId, startX, curX, startFrom, startTo, moved, panDxCss }
   let cfgDirty = false;
+  let rafId = 0;
+  let wheelTimer = 0;
+  let histAbort = null;
+  let wrapRectW = 0;
 
   const $ = id => document.getElementById(id);
-  const cTemp = $('cTemp'), cRh = $('cRh'), cVbat = $('cVbat');
   const tip = $('tip');
-
+  const chartWrap = $('chartWrap');
   const convT = c => useF ? (c * 9 / 5 + 32) : c;
   const tUnit = () => useF ? '°F' : '°C';
+
+  // Panel registry with offscreen base-layer canvas cache (eliminates per-frame point re-rasterization).
+  const panels = [
+    {
+      canvas: $('cTemp'),
+      base: document.createElement('canvas'),
+      color: '#f0883e',
+      band: 'rgba(240,136,62,.35)',
+      minFn: p => convT(p[1]),
+      maxFn: p => convT(p[2]),
+      fmtFn: v => v.toFixed(1),
+      rangeEl: $('tRange'),
+      hint: 'drag to zoom · Shift+drag to pan · wheel to zoom',
+    },
+    {
+      canvas: $('cRh'),
+      base: document.createElement('canvas'),
+      color: '#39c5cf',
+      band: 'rgba(57,197,207,.35)',
+      minFn: p => p[3],
+      maxFn: p => p[4],
+      fmtFn: v => v.toFixed(1) + '%',
+      rangeEl: $('rhRange'),
+      hint: '',
+    },
+    {
+      canvas: $('cVbat'),
+      base: document.createElement('canvas'),
+      color: '#a371f7',
+      band: 'rgba(163,113,247,.35)',
+      minFn: p => p[5] === null ? null : p[5] / 1000,
+      maxFn: p => p[6] === null ? null : p[6] / 1000,
+      fmtFn: v => v.toFixed(2) + 'V',
+      rangeEl: $('vRange'),
+      hint: '',
+      panelEl: $('pVbat'),
+    },
+  ];
+  for (const pn of panels) {
+    pn.ctx = pn.canvas.getContext('2d');
+    pn.baseCtx = pn.base.getContext('2d');
+    pn.dpr = 1;
+    pn.cssW = 100;
+    pn.cssH = 150;
+    pn.w = 100;
+    pn.h = 150;
+    pn.yMin = 0;
+    pn.yMax = 1;
+    pn.hasData = false;
+  }
+
+  function updatePanelSizes() {
+    const dpr = window.devicePixelRatio || 1;
+    wrapRectW = chartWrap.clientWidth || 300;
+    for (const pn of panels) {
+      if (pn.panelEl && pn.panelEl.classList.contains('hidden')) continue;
+      const r = pn.canvas.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      pn.dpr = dpr;
+      pn.cssW = r.width;
+      pn.cssH = r.height;
+      const w = Math.max(100, Math.floor(r.width * dpr));
+      const h = Math.max(60, Math.floor(r.height * dpr));
+      if (pn.canvas.width !== w || pn.canvas.height !== h) {
+        pn.canvas.width = w;
+        pn.canvas.height = h;
+        pn.base.width = w;
+        pn.base.height = h;
+      }
+      pn.w = w;
+      pn.h = h;
+    }
+  }
+
+  function setFollowUI() {
+    document.querySelectorAll('#rangeBtns button[data-sec]').forEach(b => {
+      b.classList.toggle('active', autoFollow && Number(b.dataset.sec) === activeRangeSec);
+    });
+    const lb = $('liveBadge');
+    const rb = $('resetRangeBtn');
+    if (autoFollow) {
+      lb.textContent = 'Live';
+      lb.className = 'badge ok';
+      rb.classList.add('hidden');
+    } else {
+      lb.textContent = 'Custom range';
+      lb.className = 'badge warn';
+      rb.classList.remove('hidden');
+    }
+  }
 
   $('unitBtn').onclick = () => {
     useF = !useF;
     $('unitBtn').textContent = tUnit();
     $('tTitle').textContent = `Temperature (${tUnit()})`;
     if (lastStatus) renderStatus(lastStatus);
-    drawAll();
+    redrawBaseAll();
   };
 
   $('inPwr').addEventListener('input', () => {
@@ -295,7 +412,14 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
     $('cntNodeFlags').textContent = `Flags: ${flagsStr(st.flags || 0)}`;
     $('cntWake').textContent = `${st.wake_count || 0}`;
     const rr = RST_NAMES[st.reset_reason] || `CODE_${st.reset_reason}`;
-    $('cntReset').textContent = `Reset: ${rr} · Awake: ${st.prev_awake_ms || 0} ms · Missed: ${st.missed_seq || 0}`;
+    const missed = Number(st.missed_seq || 0);
+    let errPct = st.comm_err_pct;
+    if (typeof errPct !== 'number' || !Number.isFinite(errPct)) {
+      const rx = Number(st.rx_count || st.wake_count || 0);
+      const exp = rx + missed;
+      errPct = exp > 0 ? (missed * 100 / exp) : 0;
+    }
+    $('cntReset').textContent = `Reset: ${rr} · Awake: ${st.prev_awake_ms || 0} ms · Err: ${missed} (${errPct.toFixed(2)}%)`;
     $('cntRxUp').textContent = fmtDur(st.rx_uptime_s);
     $('cntNtp').textContent = `NTP backlog: ${st.ntp_backlog_len || 0}` + (st.ntp_backlog_dropped ? ` (${st.ntp_backlog_dropped} dropped)` : '');
 
@@ -328,56 +452,65 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
       $('inPwr').value = pend.tx_power_qdbm;
       $('pwrDbm').textContent = `(${(pend.tx_power_qdbm / 4).toFixed(2)} dBm)`;
     }
-  }
 
-  function resizeCanvas(c) {
-    const dpr = window.devicePixelRatio || 1;
-    const r = c.getBoundingClientRect();
-    const w = Math.max(100, Math.floor(r.width * dpr));
-    const h = Math.max(60, Math.floor(r.height * dpr));
-    if (c.width !== w || c.height !== h) {
-      c.width = w;
-      c.height = h;
+    // Auto-refresh chart when new data arrives and user is in a live preset (not custom range).
+    const sig = `${st.seq}:${s.newest_ts_s || 0}:${s.records_used || 0}`;
+    if (lastDataSig && sig !== lastDataSig && autoFollow && !interaction) {
+      applyRange(activeRangeSec, true);
     }
-    return { w, h, dpr };
+    lastDataSig = sig;
   }
 
-  function isGap(prev, cur) {
+  function recomputeGaps() {
+    gapFlags = new Array(histPoints.length);
+    gapFlags[0] = false;
     const intv = lastStatus?.config?.active?.sleep_interval_s || 600;
     const dtThresh = Math.max(intv * 1.5, histBucketS * 2.1);
-    if ((cur[0] - prev[0]) > dtThresh) return true;
-    const dseq = (cur[7] - prev[7]) & 0xFFFF;
-    if (dseq > 1 && histBucketS <= intv) return true;
-    return false;
+    for (let i = 1; i < histPoints.length; i++) {
+      const prev = histPoints[i - 1], cur = histPoints[i];
+      let gap = (cur[0] - prev[0]) > dtThresh;
+      if (!gap && histBucketS <= intv) {
+        const dseq = (cur[7] - prev[7]) & 0xFFFF;
+        if (dseq > 1) gap = true;
+      }
+      gapFlags[i] = gap;
+    }
   }
 
-  function drawPanel(canvas, color, bandColor, minFn, maxFn, fmtFn, rangeEl) {
-    const { w, h, dpr } = resizeCanvas(canvas);
-    const ctx = canvas.getContext('2d');
+  function renderPanelBase(pn) {
+    const ctx = pn.baseCtx;
+    const { w, h, dpr } = pn;
     ctx.clearRect(0, 0, w, h);
 
-    const padL = 52 * dpr, padR = 12 * dpr, padT = 10 * dpr, padB = 22 * dpr;
+    const padL = PAD_L_CSS * dpr, padR = PAD_R_CSS * dpr, padT = PAD_T_CSS * dpr, padB = PAD_B_CSS * dpr;
     const pw = w - padL - padR, ph = h - padT - padB;
     const span = Math.max(1, viewTo - viewFrom);
 
     let yMin = Infinity, yMax = -Infinity;
-    for (const p of histPoints) {
-      const lo = minFn(p), hi = maxFn(p);
+    for (let i = 0; i < histPoints.length; i++) {
+      const p = histPoints[i];
+      const lo = pn.minFn(p), hi = pn.maxFn(p);
       if (lo === null || hi === null) continue;
       if (lo < yMin) yMin = lo;
       if (hi > yMax) yMax = hi;
     }
     if (!Number.isFinite(yMin)) {
+      pn.hasData = false;
       ctx.fillStyle = '#8b949e';
       ctx.font = `${12 * dpr}px system-ui`;
       ctx.fillText('No data in range', padL + 10 * dpr, padT + ph / 2);
-      if (rangeEl) rangeEl.textContent = '';
+      if (pn.rangeEl) pn.rangeEl.textContent = pn.hint;
       return;
     }
+    pn.hasData = true;
     if (yMax - yMin < 0.01) { yMin -= 0.5; yMax += 0.5; }
     const padY = (yMax - yMin) * 0.1;
     yMin -= padY; yMax += padY;
-    if (rangeEl) rangeEl.textContent = `${fmtFn(yMin + padY)} – ${fmtFn(yMax - padY)}`;
+    pn.yMin = yMin;
+    pn.yMax = yMax;
+    if (pn.rangeEl) {
+      pn.rangeEl.textContent = `${pn.fmtFn(yMin + padY)} – ${pn.fmtFn(yMax - padY)}` + (pn.hint ? ` · ${pn.hint}` : '');
+    }
 
     const xOf = ts => padL + ((ts - viewFrom) / span) * pw;
     const yOf = v => padT + (1 - (v - yMin) / (yMax - yMin)) * ph;
@@ -393,49 +526,55 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
       const v = yMin + (yMax - yMin) * (i / 3);
       const y = yOf(v);
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
-      ctx.fillText(fmtFn(v), padL - 6 * dpr, y);
+      ctx.fillText(pn.fmtFn(v), padL - 6 * dpr, y);
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     for (let i = 0; i <= 4; i++) {
       const ts = viewFrom + span * (i / 4);
-      const x = xOf(ts);
-      ctx.fillText(fmtShort(ts, span), x, h - padB + 5 * dpr);
+      ctx.fillText(fmtShort(ts, span), xOf(ts), h - padB + 5 * dpr);
     }
 
-    // Gap markers
+    // Gap markers (batched in single stroke)
     ctx.save();
     ctx.strokeStyle = 'rgba(210,153,34,.35)';
     ctx.setLineDash([3 * dpr, 3 * dpr]);
+    ctx.beginPath();
     for (let i = 1; i < histPoints.length; i++) {
-      if (isGap(histPoints[i - 1], histPoints[i])) {
+      if (gapFlags[i]) {
         const xm = (xOf(histPoints[i - 1][0]) + xOf(histPoints[i][0])) / 2;
-        ctx.beginPath(); ctx.moveTo(xm, padT); ctx.lineTo(xm, padT + ph); ctx.stroke();
+        ctx.moveTo(xm, padT);
+        ctx.lineTo(xm, padT + ph);
       }
     }
+    ctx.stroke();
     ctx.restore();
 
-    // Min/max band & midpoint line (broken on gaps or nulls)
-    ctx.strokeStyle = bandColor;
+    // Min/max band (batched in single stroke)
+    ctx.strokeStyle = pn.band;
     ctx.lineWidth = Math.max(1.5 * dpr, 2);
-    for (const p of histPoints) {
-      const lo = minFn(p), hi = maxFn(p);
+    ctx.beginPath();
+    for (let i = 0; i < histPoints.length; i++) {
+      const p = histPoints[i];
+      const lo = pn.minFn(p), hi = pn.maxFn(p);
       if (lo === null || hi === null || hi === lo) continue;
       const x = xOf(p[0]);
-      ctx.beginPath(); ctx.moveTo(x, yOf(lo)); ctx.lineTo(x, yOf(hi)); ctx.stroke();
+      ctx.moveTo(x, yOf(lo));
+      ctx.lineTo(x, yOf(hi));
     }
+    ctx.stroke();
 
-    ctx.strokeStyle = color;
+    // Midpoint line (broken on gaps or nulls)
+    ctx.strokeStyle = pn.color;
     ctx.lineWidth = 1.8 * dpr;
     ctx.beginPath();
     let started = false;
     for (let i = 0; i < histPoints.length; i++) {
       const p = histPoints[i];
-      const lo = minFn(p), hi = maxFn(p);
+      const lo = pn.minFn(p), hi = pn.maxFn(p);
       if (lo === null || hi === null) { started = false; continue; }
-      const mid = (lo + hi) / 2;
-      const x = xOf(p[0]), y = yOf(mid);
-      if (!started || (i > 0 && isGap(histPoints[i - 1], p))) {
+      const x = xOf(p[0]), y = yOf((lo + hi) / 2);
+      if (!started || gapFlags[i]) {
         ctx.moveTo(x, y);
         started = true;
       } else {
@@ -443,38 +582,133 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
       }
     }
     ctx.stroke();
+  }
 
-    // Hover crosshair
-    if (hoverIdx >= 0 && hoverIdx < histPoints.length) {
+  function renderPanelOverlay(pn) {
+    if (pn.panelEl && pn.panelEl.classList.contains('hidden')) return;
+    const ctx = pn.ctx;
+    const { w, h, dpr } = pn;
+    const padL = PAD_L_CSS * dpr, padR = PAD_R_CSS * dpr, padT = PAD_T_CSS * dpr, padB = PAD_B_CSS * dpr;
+    const pw = w - padL - padR, ph = h - padT - padB;
+    const span = Math.max(1, viewTo - viewFrom);
+
+    ctx.clearRect(0, 0, w, h);
+
+    if (interaction && interaction.mode === 'pan' && interaction.panDxCss) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padL, padT, pw, ph);
+      ctx.clip();
+      ctx.drawImage(pn.base, interaction.panDxCss * dpr, 0);
+      ctx.restore();
+    } else {
+      ctx.drawImage(pn.base, 0, 0);
+    }
+
+    // Active drag-selection zoom box
+    if (interaction && interaction.mode === 'select' && interaction.moved) {
+      const x1 = Math.max(PAD_L_CSS, Math.min(pn.cssW - PAD_R_CSS, Math.min(interaction.startX, interaction.curX))) * dpr;
+      const x2 = Math.max(PAD_L_CSS, Math.min(pn.cssW - PAD_R_CSS, Math.max(interaction.startX, interaction.curX))) * dpr;
+      if (x2 > x1 + 2 * dpr) {
+        ctx.fillStyle = 'rgba(88,166,255,.18)';
+        ctx.fillRect(x1, padT, x2 - x1, ph);
+        ctx.strokeStyle = 'rgba(88,166,255,.85)';
+        ctx.lineWidth = dpr;
+        ctx.beginPath();
+        ctx.moveTo(x1, padT); ctx.lineTo(x1, padT + ph);
+        ctx.moveTo(x2, padT); ctx.lineTo(x2, padT + ph);
+        ctx.stroke();
+
+        const dt = Math.round(((x2 - x1) / Math.max(1, pw)) * span);
+        const label = fmtDur(dt);
+        ctx.font = `600 ${11 * dpr}px system-ui`;
+        const tw = ctx.measureText(label).width + 10 * dpr;
+        const lx = Math.max(padL, Math.min(w - padR - tw, (x1 + x2 - tw) / 2));
+        ctx.fillStyle = 'rgba(13,17,23,.92)';
+        ctx.fillRect(lx, padT + 4 * dpr, tw, 17 * dpr);
+        ctx.strokeStyle = 'rgba(88,166,255,.75)';
+        ctx.strokeRect(lx, padT + 4 * dpr, tw, 17 * dpr);
+        ctx.fillStyle = '#e6edf3';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, lx + tw / 2, padT + 12.5 * dpr);
+      }
+      return;
+    }
+
+    // Hover / tap crosshair
+    if (pn.hasData && hoverIdx >= 0 && hoverIdx < histPoints.length) {
       const p = histPoints[hoverIdx];
-      const x = xOf(p[0]);
-      ctx.strokeStyle = 'rgba(230,237,243,.4)';
-      ctx.lineWidth = dpr;
-      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
-      const lo = minFn(p), hi = maxFn(p);
-      if (lo !== null && hi !== null) {
-        ctx.fillStyle = color;
-        ctx.beginPath(); ctx.arc(x, yOf((lo + hi) / 2), 3.2 * dpr, 0, Math.PI * 2); ctx.fill();
+      const x = padL + ((p[0] - viewFrom) / span) * pw;
+      if (x >= padL && x <= w - padR) {
+        ctx.strokeStyle = 'rgba(230,237,243,.4)';
+        ctx.lineWidth = dpr;
+        ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+        const lo = pn.minFn(p), hi = pn.maxFn(p);
+        if (lo !== null && hi !== null) {
+          const y = padT + (1 - ((lo + hi) / 2 - pn.yMin) / (pn.yMax - pn.yMin)) * ph;
+          ctx.fillStyle = pn.color;
+          ctx.beginPath(); ctx.arc(x, y, 3.2 * dpr, 0, Math.PI * 2); ctx.fill();
+        }
       }
     }
   }
 
-  function drawAll() {
-    drawPanel(cTemp, '#f0883e', 'rgba(240,136,62,.35)',
-      p => convT(p[1]), p => convT(p[2]), v => v.toFixed(1), $('tRange'));
-    drawPanel(cRh, '#39c5cf', 'rgba(57,197,207,.35)',
-      p => p[3], p => p[4], v => v.toFixed(1) + '%', $('rhRange'));
+  function scheduleOverlayDraw() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      for (const pn of panels) renderPanelOverlay(pn);
+    });
+  }
 
+  function redrawBaseAll() {
     const hasVbat = histPoints.some(p => p[5] !== null);
-    if (hasVbat) {
-      $('pVbat').classList.remove('hidden');
-      drawPanel(cVbat, '#a371f7', 'rgba(163,113,247,.35)',
-        p => p[5] === null ? null : p[5] / 1000,
-        p => p[6] === null ? null : p[6] / 1000,
-        v => v.toFixed(2) + 'V', $('vRange'));
-    } else {
-      $('pVbat').classList.add('hidden');
+    $('pVbat').classList.toggle('hidden', !hasVbat);
+    updatePanelSizes();
+    for (const pn of panels) {
+      if (pn.panelEl && pn.panelEl.classList.contains('hidden')) continue;
+      renderPanelBase(pn);
+      renderPanelOverlay(pn);
     }
+  }
+
+  function hideTip() {
+    hoverIdx = -1;
+    tip.style.display = 'none';
+    scheduleOverlayDraw();
+  }
+
+  function showTipAt(idx, clientXInWrap, clientYInWrap) {
+    if (idx < 0 || idx >= histPoints.length) return;
+    hoverIdx = idx;
+    const p = histPoints[idx];
+    const vTxt = p[5] !== null ? `<br>Vbat: ${(p[5] / 1000).toFixed(3)}–${(p[6] / 1000).toFixed(3)} V` : '';
+    tip.innerHTML = `<b>${fmtTime(p[0])}</b><br>T: ${convT(p[1]).toFixed(2)}–${convT(p[2]).toFixed(2)} ${tUnit()}<br>RH: ${p[3].toFixed(2)}–${p[4].toFixed(2)}%${vTxt}<br>seq_lo: ${p[7]}`;
+    tip.style.display = 'block';
+    const tw = tip.offsetWidth || 180;
+    let tx = clientXInWrap + 14;
+    if (tx + tw > wrapRectW - 4) tx = clientXInWrap - tw - 14;
+    tip.style.left = `${Math.max(4, Math.min(wrapRectW - tw - 4, tx))}px`;
+    tip.style.top = `${Math.max(4, clientYInWrap - 12)}px`;
+    scheduleOverlayDraw();
+  }
+
+  function nearestIndexForCssX(pn, cssX) {
+    const pw = Math.max(1, pn.cssW - PAD_L_CSS - PAD_R_CSS);
+    const frac = Math.max(0, Math.min(1, (cssX - PAD_L_CSS) / pw));
+    const targetTs = viewFrom + frac * (viewTo - viewFrom);
+    // Binary search for nearest timestamp (fast even on 2000+ points).
+    let lo = 0, hi = histPoints.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (histPoints[mid][0] < targetTs) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0 && Math.abs(histPoints[lo - 1][0] - targetTs) <= Math.abs(histPoints[lo][0] - targetTs)) {
+      return lo - 1;
+    }
+    return lo;
   }
 
   async function fetchStatus() {
@@ -486,104 +720,198 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
   }
 
   async function fetchHistory(from, to) {
+    if (histAbort) histAbort.abort();
+    histAbort = new AbortController();
     const url = `/api/history?from=${Math.floor(from)}&to=${Math.floor(to)}&max_points=400`;
     try {
-      const r = await fetch(url);
+      const r = await fetch(url, { signal: histAbort.signal });
       if (!r.ok) return;
       const d = await r.json();
       viewFrom = d.from;
       viewTo = d.to;
       histBucketS = d.bucket_s || 600;
       histPoints = d.points || [];
+      recomputeGaps();
       $('bucketInfo').textContent = `· ${histPoints.length} pts · bucket ${histBucketS}s`;
-      drawAll();
-    } catch (_) {}
+      hoverIdx = -1;
+      tip.style.display = 'none';
+      redrawBaseAll();
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
   }
 
-  function applyRange(sec) {
+  function fetchHistoryDebounced(from, to, delayMs = 120) {
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(() => fetchHistory(from, to), delayMs);
+  }
+
+  function applyRange(sec, silent = false) {
     activeRangeSec = sec;
-    document.querySelectorAll('#rangeBtns button').forEach(b => {
-      b.classList.toggle('active', Number(b.dataset.sec) === sec);
-    });
+    autoFollow = true;
+    setFollowUI();
     const now = lastStatus?.now_s || lastStatus?.storage?.newest_ts_s || Math.floor(Date.now() / 1000);
-    const oldest = lastStatus?.storage?.oldest_ts_s || (now - 86400);
+    const oldest = lastStatus?.storage?.oldest_ts_s || Math.max(0, now - 86400);
     const from = (sec === 0) ? oldest : Math.max(0, now - sec);
-    fetchHistory(from, Math.max(from + 60, now));
+    const to = Math.max(from + MIN_ZOOM_SPAN_S, now);
+    if (silent) {
+      fetchHistoryDebounced(from, to, 150);
+    } else {
+      fetchHistory(from, to);
+    }
   }
 
   $('rangeBtns').addEventListener('click', e => {
     const btn = e.target.closest('button');
     if (!btn) return;
-    applyRange(Number(btn.dataset.sec));
+    if (btn.id === 'resetRangeBtn') {
+      applyRange(activeRangeSec);
+      return;
+    }
+    if (btn.dataset.sec !== undefined) {
+      applyRange(Number(btn.dataset.sec));
+    }
   });
 
-  function bindChartInteractions(canvas) {
-    canvas.addEventListener('mousemove', e => {
-      if (!histPoints.length) return;
-      const rect = canvas.getBoundingClientRect();
-      const padL = 52, padR = 12;
-      const frac = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / Math.max(1, rect.width - padL - padR)));
-      const targetTs = viewFrom + frac * (viewTo - viewFrom);
+  function bindPanelEvents(pn) {
+    const canvas = pn.canvas;
 
-      if (dragStart) {
-        const dt = Math.round(((dragStart.x - e.clientX) / Math.max(1, rect.width - padL - padR)) * (dragStart.to - dragStart.from));
-        viewFrom = Math.max(0, dragStart.from + dt);
-        viewTo = Math.max(viewFrom + 60, dragStart.to + dt);
-        drawAll();
+    canvas.addEventListener('pointerdown', e => {
+      if (!histPoints.length) return;
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const isPan = (e.button === 1) || e.shiftKey;
+      interaction = {
+        mode: isPan ? 'pan' : 'select',
+        pointerId: e.pointerId,
+        startX: x,
+        startY: y,
+        curX: x,
+        startFrom: viewFrom,
+        startTo: viewTo,
+        moved: false,
+        panDxCss: 0,
+        canvasRectLeft: rect.left,
+        pointerType: e.pointerType,
+      };
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      if (isPan) tip.style.display = 'none';
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      if (!histPoints.length) return;
+      const rectLeft = interaction ? interaction.canvasRectLeft : canvas.getBoundingClientRect().left;
+      const x = e.clientX - rectLeft;
+
+      if (interaction && interaction.pointerId === e.pointerId) {
+        interaction.curX = x;
+        const dx = x - interaction.startX;
+        if (Math.abs(dx) >= 8) {
+          interaction.moved = true;
+          tip.style.display = 'none';
+        }
+        if (interaction.mode === 'pan' && interaction.moved) {
+          const pw = Math.max(1, pn.cssW - PAD_L_CSS - PAD_R_CSS);
+          const dt = Math.round((-dx / pw) * (interaction.startTo - interaction.startFrom));
+          interaction.panDxCss = dx;
+          viewFrom = Math.max(0, interaction.startFrom + dt);
+          viewTo = Math.max(viewFrom + MIN_ZOOM_SPAN_S, interaction.startTo + dt);
+        }
+        scheduleOverlayDraw();
         return;
       }
 
-      let best = 0, bestDist = Infinity;
-      for (let i = 0; i < histPoints.length; i++) {
-        const d = Math.abs(histPoints[i][0] - targetTs);
-        if (d < bestDist) { bestDist = d; best = i; }
+      if (e.pointerType === 'mouse') {
+        const idx = nearestIndexForCssX(pn, x);
+        const wrapRect = chartWrap.getBoundingClientRect();
+        showTipAt(idx, e.clientX - wrapRect.left, e.clientY - wrapRect.top);
       }
-      hoverIdx = best;
-      const p = histPoints[best];
-      const vTxt = p[5] !== null ? `<br>Vbat: ${(p[5] / 1000).toFixed(3)}–${(p[6] / 1000).toFixed(3)} V` : '';
-      tip.innerHTML = `<b>${fmtTime(p[0])}</b><br>T: ${convT(p[1]).toFixed(2)}–${convT(p[2]).toFixed(2)} ${tUnit()}<br>RH: ${p[3].toFixed(2)}–${p[4].toFixed(2)}%${vTxt}<br>seq_lo: ${p[7]}`;
-      tip.style.display = 'block';
-      const wrapRect = $('chartWrap').getBoundingClientRect();
-      let tx = e.clientX - wrapRect.left + 14;
-      if (tx + 180 > wrapRect.width) tx -= 195;
-      tip.style.left = `${Math.max(4, tx)}px`;
-      tip.style.top = `${Math.max(4, e.clientY - wrapRect.top - 10)}px`;
-      drawAll();
     });
-    canvas.addEventListener('mouseleave', () => {
-      hoverIdx = -1;
-      tip.style.display = 'none';
-      if (dragStart) {
-        const f = dragStart.from, t = dragStart.to;
-        dragStart = null;
-        if (Math.abs(viewFrom - f) > 10 || Math.abs(viewTo - t) > 10) {
-          fetchHistory(viewFrom, viewTo);
+
+    function finishPointer(e, cancelled) {
+      if (!interaction || interaction.pointerId !== e.pointerId) return;
+      const act = interaction;
+      interaction = null;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+
+      if (cancelled) {
+        if (act.mode === 'pan') {
+          viewFrom = act.startFrom;
+          viewTo = act.startTo;
         }
+        scheduleOverlayDraw();
+        return;
       }
-      drawAll();
+
+      if (!act.moved) {
+        // Short click / tap: inspect nearest point (toggle off if tapping same point on touch).
+        const idx = nearestIndexForCssX(pn, act.curX);
+        if (act.pointerType === 'touch' && hoverIdx === idx && tip.style.display === 'block') {
+          hideTip();
+        } else {
+          const wrapRect = chartWrap.getBoundingClientRect();
+          showTipAt(idx, e.clientX - wrapRect.left, e.clientY - wrapRect.top);
+        }
+        return;
+      }
+
+      if (act.mode === 'pan') {
+        autoFollow = false;
+        setFollowUI();
+        fetchHistory(viewFrom, viewTo);
+        return;
+      }
+
+      // Selection zoom between the two dragged points.
+      const pw = Math.max(1, pn.cssW - PAD_L_CSS - PAD_R_CSS);
+      const x1 = Math.max(PAD_L_CSS, Math.min(pn.cssW - PAD_R_CSS, Math.min(act.startX, act.curX)));
+      const x2 = Math.max(PAD_L_CSS, Math.min(pn.cssW - PAD_R_CSS, Math.max(act.startX, act.curX)));
+      const span = Math.max(1, act.startTo - act.startFrom);
+      let t1 = Math.floor(act.startFrom + ((x1 - PAD_L_CSS) / pw) * span);
+      let t2 = Math.ceil(act.startFrom + ((x2 - PAD_L_CSS) / pw) * span);
+      if (t2 - t1 < MIN_ZOOM_SPAN_S) {
+        const mid = Math.floor((t1 + t2) / 2);
+        t1 = Math.max(0, mid - Math.floor(MIN_ZOOM_SPAN_S / 2));
+        t2 = t1 + MIN_ZOOM_SPAN_S;
+      }
+      autoFollow = false;
+      setFollowUI();
+      fetchHistory(t1, t2);
+    }
+
+    canvas.addEventListener('pointerup', e => finishPointer(e, false));
+    canvas.addEventListener('pointercancel', e => finishPointer(e, true));
+    canvas.addEventListener('pointerleave', e => {
+      if (!interaction && e.pointerType === 'mouse') hideTip();
     });
-    canvas.addEventListener('mousedown', e => {
-      dragStart = { x: e.clientX, from: viewFrom, to: viewTo };
-    });
-    canvas.addEventListener('mouseup', () => {
-      if (!dragStart) return;
-      const moved = Math.abs(viewFrom - dragStart.from) > 10;
-      dragStart = null;
-      if (moved) fetchHistory(viewFrom, viewTo);
-    });
+    canvas.addEventListener('dblclick', () => applyRange(activeRangeSec));
+
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
-      const span = Math.max(60, viewTo - viewFrom);
+      const span = Math.max(MIN_ZOOM_SPAN_S, viewTo - viewFrom);
       const factor = e.deltaY > 0 ? 1.35 : 0.74;
-      const nextSpan = Math.max(600, Math.min(365 * 86400 * 6, span * factor));
-      const mid = (viewFrom + viewTo) / 2;
-      viewFrom = Math.max(0, Math.floor(mid - nextSpan / 2));
+      const nextSpan = Math.max(MIN_ZOOM_SPAN_S, Math.min(MAX_ZOOM_SPAN_S, Math.round(span * factor)));
+      // Zoom around mouse X position for natural feel.
+      const rect = canvas.getBoundingClientRect();
+      const pw = Math.max(1, rect.width - PAD_L_CSS - PAD_R_CSS);
+      const anchor = Math.max(0, Math.min(1, (e.clientX - rect.left - PAD_L_CSS) / pw));
+      const anchorTs = viewFrom + anchor * span;
+      viewFrom = Math.max(0, Math.floor(anchorTs - anchor * nextSpan));
       viewTo = Math.floor(viewFrom + nextSpan);
-      fetchHistory(viewFrom, viewTo);
+      autoFollow = false;
+      setFollowUI();
+      fetchHistoryDebounced(viewFrom, viewTo, 120);
     }, { passive: false });
   }
-  [cTemp, cRh, cVbat].forEach(bindChartInteractions);
-  window.addEventListener('resize', drawAll);
+  panels.forEach(bindPanelEvents);
+
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(redrawBaseAll, 80);
+  });
 
   $('cfgForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -623,6 +951,7 @@ input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(-
   });
 
   (async () => {
+    updatePanelSizes();
     await fetchStatus();
     applyRange(86400);
     setInterval(fetchStatus, 10000);

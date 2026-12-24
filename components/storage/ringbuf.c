@@ -45,9 +45,11 @@ typedef struct {
     uint32_t corrupt_slots_skipped;
     uint32_t newest_ts_s;
 
-    /* Per-sector metadata for O(1) stats & rollover bookkeeping */
+    /* Per-sector metadata for O(1) stats, pruning & rollover bookkeeping */
     uint8_t  *sector_valid_cnt;
     uint32_t *sector_gen;
+    uint32_t *sector_min_ts;
+    uint32_t *sector_max_ts;
     bool     *sector_valid;
 
 #ifdef ESP_PLATFORM
@@ -196,9 +198,13 @@ static void rb_free_tables(void)
 {
     free(s_rb.sector_valid_cnt);
     free(s_rb.sector_gen);
+    free(s_rb.sector_min_ts);
+    free(s_rb.sector_max_ts);
     free(s_rb.sector_valid);
     s_rb.sector_valid_cnt = NULL;
     s_rb.sector_gen = NULL;
+    s_rb.sector_min_ts = NULL;
+    s_rb.sector_max_ts = NULL;
     s_rb.sector_valid = NULL;
 }
 
@@ -265,9 +271,12 @@ storage_err_t storage_init(void)
 
     s_rb.sector_valid_cnt = (uint8_t *)calloc(num_sectors, sizeof(uint8_t));
     s_rb.sector_gen = (uint32_t *)calloc(num_sectors, sizeof(uint32_t));
+    s_rb.sector_min_ts = (uint32_t *)calloc(num_sectors, sizeof(uint32_t));
+    s_rb.sector_max_ts = (uint32_t *)calloc(num_sectors, sizeof(uint32_t));
     s_rb.sector_valid = (bool *)calloc(num_sectors, sizeof(bool));
     uint8_t *sec_buf = (uint8_t *)malloc(RINGBUF_SECTOR_SIZE);
-    if (!s_rb.sector_valid_cnt || !s_rb.sector_gen || !s_rb.sector_valid || !sec_buf) {
+    if (!s_rb.sector_valid_cnt || !s_rb.sector_gen || !s_rb.sector_min_ts
+        || !s_rb.sector_max_ts || !s_rb.sector_valid || !sec_buf) {
         free(sec_buf);
         storage_deinit();
         return STORAGE_ERR_NO_MEM;
@@ -295,7 +304,7 @@ storage_err_t storage_init(void)
         }
     }
 
-    /* Pass 2: count valid records & corrupt slots across valid sectors. */
+    /* Pass 2: count valid records, corrupt slots, and timestamp bounds per sector. */
     for (uint32_t i = 0; i < num_sectors; i++) {
         if (!s_rb.sector_valid[i]) {
             continue;
@@ -305,6 +314,8 @@ storage_err_t storage_init(void)
         }
 
         uint8_t valid_cnt = 0;
+        uint32_t sec_min_ts = 0;
+        uint32_t sec_max_ts = 0;
         uint32_t first_ff_slot = RINGBUF_SLOTS_PER_SECTOR;
         bool seen_ff = false;
 
@@ -319,6 +330,12 @@ storage_err_t storage_init(void)
                 continue;
             }
             if (sample_rec_valid(&rec)) {
+                if (valid_cnt == 0 || rec.ts_s < sec_min_ts) {
+                    sec_min_ts = rec.ts_s;
+                }
+                if (valid_cnt == 0 || rec.ts_s > sec_max_ts) {
+                    sec_max_ts = rec.ts_s;
+                }
                 valid_cnt++;
                 if (i == best_sector && rec.ts_s >= s_rb.newest_ts_s) {
                     s_rb.newest_ts_s = rec.ts_s;
@@ -329,6 +346,8 @@ storage_err_t storage_init(void)
         }
 
         s_rb.sector_valid_cnt[i] = valid_cnt;
+        s_rb.sector_min_ts[i] = sec_min_ts;
+        s_rb.sector_max_ts[i] = sec_max_ts;
         s_rb.records_used += valid_cnt;
 
         if (i == best_sector) {
@@ -403,6 +422,8 @@ storage_err_t storage_append(const sample_rec_t *rec_in)
             s_rb.sector_valid[next_sector] = false;
             s_rb.sector_valid_cnt[next_sector] = 0;
             s_rb.sector_gen[next_sector] = 0;
+            s_rb.sector_min_ts[next_sector] = 0;
+            s_rb.sector_max_ts[next_sector] = 0;
         }
 
         uint32_t gen = s_rb.next_gen;
@@ -436,6 +457,8 @@ storage_err_t storage_append(const sample_rec_t *rec_in)
         s_rb.sector_valid[next_sector] = true;
         s_rb.sector_gen[next_sector] = gen;
         s_rb.sector_valid_cnt[next_sector] = 0u;
+        s_rb.sector_min_ts[next_sector] = 0u;
+        s_rb.sector_max_ts[next_sector] = 0u;
         s_rb.sectors_used++;
     }
 
@@ -445,6 +468,13 @@ storage_err_t storage_append(const sample_rec_t *rec_in)
 
     err = flash_write(write_off, &rec, sizeof(rec));
     if (err == STORAGE_OK) {
+        uint8_t prev_cnt = s_rb.sector_valid_cnt[s_rb.head_sector];
+        if (prev_cnt == 0u || rec.ts_s < s_rb.sector_min_ts[s_rb.head_sector]) {
+            s_rb.sector_min_ts[s_rb.head_sector] = rec.ts_s;
+        }
+        if (prev_cnt == 0u || rec.ts_s > s_rb.sector_max_ts[s_rb.head_sector]) {
+            s_rb.sector_max_ts[s_rb.head_sector] = rec.ts_s;
+        }
         s_rb.head_slot++;
         s_rb.sector_valid_cnt[s_rb.head_sector]++;
         s_rb.records_used++;
@@ -510,16 +540,25 @@ storage_err_t storage_query_range(uint32_t from_ts,
     size_t n_valid = build_sorted_sectors(entries);
 
     for (size_t i = 0; i < n_valid; i++) {
-        if (read_sector(entries[i].idx, sec_buf) != STORAGE_OK) {
+        uint16_t sidx = entries[i].idx;
+        /* Prune sectors whose cached timestamp bounds do not overlap [from_ts, to_ts]. */
+        if (s_rb.sector_valid_cnt[sidx] == 0u) {
+            continue;
+        }
+        if (s_rb.sector_max_ts[sidx] < from_ts || s_rb.sector_min_ts[sidx] > to_ts) {
+            continue;
+        }
+        if (read_sector(sidx, sec_buf) != STORAGE_OK) {
             continue;
         }
         for (uint32_t slot = 0; slot < RINGBUF_SLOTS_PER_SECTOR; slot++) {
             sample_rec_t rec;
             memcpy(&rec, sec_buf + sizeof(sector_hdr_t) + slot * sizeof(sample_rec_t), sizeof(rec));
-            if (!sample_rec_valid(&rec)) {
+            /* Check range before CRC16 so out-of-range/erased slots skip CRC computation. */
+            if (rec.ts_s < from_ts || rec.ts_s > to_ts) {
                 continue;
             }
-            if (rec.ts_s < from_ts || rec.ts_s > to_ts) {
+            if (!sample_rec_valid(&rec)) {
                 continue;
             }
             uint32_t b = (uint32_t)(((uint64_t)(rec.ts_s - from_ts)) / bucket_s);

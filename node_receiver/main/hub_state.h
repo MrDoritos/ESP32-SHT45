@@ -22,6 +22,7 @@ typedef struct {
     uint32_t last_rx_s;
     uint8_t  node_id;
     uint32_t seq;
+    uint32_t rx_count;
     uint32_t missed_seq;
     int16_t  temp_c_x100;
     uint16_t rh_x100;

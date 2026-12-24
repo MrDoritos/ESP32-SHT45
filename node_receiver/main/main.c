@@ -311,6 +311,9 @@ static void storage_task(void *arg)
             hub_cfg_t active_copy, pending_copy;
 
             portENTER_CRITICAL(&s_state_mux);
+            if (!s_seen_seq || msg.pkt.seq != s_last_seq) {
+                s_status.rx_count++;
+            }
             if (s_seen_seq && msg.pkt.seq > s_last_seq + 1u) {
                 s_status.missed_seq += (msg.pkt.seq - s_last_seq - 1u);
             }

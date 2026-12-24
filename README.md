@@ -47,6 +47,16 @@ Dual-node ESP32-C3 SuperMini (4 MB flash) drybox telemetry system using encrypte
    gzip -9 -n -c node_receiver/main/web/index.html > node_receiver/main/web/index.html.gz
    ```
 
+## Firmware Updates & Data Persistence
+
+- Logged history lives in the `ringbuf` partition (`0x150000`, size `0x2B0000`) and node/receiver settings live in `nvs` (`0x9000`).
+- Running `idf.py flash` or `idf.py app-flash` only rewrites the bootloader/partition table/app (`0x0`–`0x14FFFF`) and **does not erase `ringbuf` or `nvs`**.
+- **Never** run `idf.py erase-flash` or change `ringbuf` offsets/sizes in `node_receiver/partitions.csv` if you want to keep logged data.
+- Before major updates, back up raw CSV over HTTP:
+  ```bash
+  curl -o drybox_backup.csv http://drybox-hub.local/api/export.csv
+  ```
+
 ## Bring-Up Notes
 
 - Measure Node A deep-sleep current bare (red LED removed, `PD1` bypassed), then after adding the SHT45, then after adding the optional 1 MΩ + 1 MΩ divider.
