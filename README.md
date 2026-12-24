@@ -2,6 +2,8 @@
 
 Dual-node ESP32-C3 SuperMini (4 MB flash) drybox telemetry system using encrypted ESP-NOW, a power-loss-resilient sector-aligned NOR flash ring buffer, SNTP, mDNS (`http://drybox-hub.local`), and a self-contained HTTP dashboard.
 
+For architecture, wire protocol, flash layout, API specs, and extension notes (baseline `v1.0.0`), see [DESIGN.md](DESIGN.md).
+
 ## Layout
 
 - `components/common/` — Shared wire protocol (`protocol.h`), `crc16.c` (CCITT-FALSE), clamping/defaults helpers.
